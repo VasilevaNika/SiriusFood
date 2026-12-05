@@ -1,0 +1,8 @@
+FROM python:3.12-slim
+WORKDIR /suite
+COPY requirements-mutation.txt .
+RUN --mount=type=cache,target=/root/.cache/pip python -m pip install -r requirements-mutation.txt
+COPY app app
+COPY tests/unit/test_loyalty_rules_mutation.py tests/unit/
+COPY setup.cfg .
+CMD ["mutmut", "run"]

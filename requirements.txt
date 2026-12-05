@@ -1,0 +1,31 @@
+fastapi==0.110.0
+uvicorn[standard]==0.29.0
+sqlalchemy==2.0.41
+psycopg2-binary==2.9.11
+pydantic[email]==2.13.0
+pydantic-settings==2.2.1
+python-dotenv==1.0.1
+passlib[bcrypt]==1.7.4
+# passlib 1.7.4 несовместим с bcrypt >= 4.1 (ошибка чтения bcrypt.__about__)
+bcrypt==4.0.1
+python-jose[cryptography]==3.3.0
+python-multipart==0.0.9
+alembic==1.13.1
+redis==5.0.3
+celery==5.4.0
+# kombu (транспорт Celery) 5.5+ требует redis-py >= 6.1, а у нас redis 5.0.3
+kombu==5.4.2
+flower==2.0.1
+# Микросервис доставки (ЛР № 6): gRPC поверх HTTP/2 и Protocol Buffers
+grpcio==1.68.1
+protobuf==5.29.6
+
+# ЛР7
+aio-pika==9.5.5
+
+# ЛР9
+structlog==25.4.0
+prometheus-client==0.22.1
+sentry-sdk==2.34.1
+opentelemetry-sdk==1.35.0
+opentelemetry-exporter-otlp-proto-grpc==1.35.0

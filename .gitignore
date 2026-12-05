@@ -1,0 +1,23 @@
+# Виртуальное окружение и кеши Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Локальные настройки и секреты
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# PDF-чеки, которые генерирует фоновая задача (ЛР № 5)
+receipts/
+# Расписание Celery Beat (служебный файл)
+celerybeat-schedule*
+
+# Логи воркера, которые пишет scripts/measure_checkout.py
+loadtest/**/*.log

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Трекинг заказа · Сириус.Еда</title>
+<style>
+  body { margin: 3rem auto; padding: 0 1rem; max-width: 38rem; background: #fffaf2; color: #242218; font: 1rem system-ui; }
+  form, section { padding: 1rem 1.25rem; background: white; border: 1px solid #dfd8c9; border-radius: .8rem; margin: 1rem 0; }
+  label { display: block; margin: .65rem 0; }
+  input, button { font: inherit; padding: .45rem .6rem; }
+  input { width: min(100%, 25rem); box-sizing: border-box; }
+  button { margin: .25rem 0; }
+  #status { font-size: 1.4rem; font-weight: 650; }
+</style>
+<h1>Трекинг заказа</h1>
+<form>
+  <label>Email <input type="email" name="email" autocomplete="username" required></label>
+  <label>Пароль <input type="password" name="password" autocomplete="current-password" required></label>
+  <label>Номер заказа <input type="number" name="order" min="1" step="1" required></label>
+  <button type="submit">Отслеживать</button>
+  <button type="button" id="stop">Отключиться</button>
+</form>
+<section aria-live="polite">
+  <p id="connection">Соединение выключено</p>
+  <p id="status">Введите данные своего заказа.</p>
+</section>
+<script type="module">
+  const form = document.querySelector("form");
+  const connection = document.querySelector("#connection");
+  const status = document.querySelector("#status");
+  const labels = {
+    processing: "Готовится", paid: "Подтверждён кухней", delivered: "Доставлен", cancelled: "Отменён",
+    in_progress: "Курьер назначен", on_the_way: "В пути", completed: "Доставлен",
+  };
+  let socket, timer, sequence = 0;
+
+  function disconnect() {
+    sequence++;
+    clearTimeout(timer);
+    socket?.close();
+    socket = undefined;
+  }
+
+  function connect(order, token, generation, attempt = 0) {
+    if (sequence !== generation) return;
+    connection.textContent = "Подключаемся…";
+    const url = new URL(`/ws/orders/${order}`, location.href);
+    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(url);
+    socket = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ token }));
+    ws.onmessage = ({ data }) => {
+      if (generation !== sequence) return;
+      const message = JSON.parse(data);
+      if (message.type === "ping") ws.send(JSON.stringify({ type: "pong" }));
+      if (message.type === "status") {
+        connection.textContent = "Подключено";
+        status.textContent = labels[message.delivery_status] ?? labels[message.order_status] ?? message.order_status;
+        attempt = 0;
+      }
+    };
+    ws.onclose = ({ code }) => {
+      if (generation !== sequence) return;
+      if (code === 4401 || code === 4403) {
+        connection.textContent = code === 4403 ? "Заказ недоступен" : "Войдите снова";
+        return;
+      }
+      const delay = Math.min(1000 * 2 ** attempt, 10000);
+      connection.textContent = `Связь потеряна. Повтор через ${delay / 1000} с`;
+      timer = setTimeout(() => connect(order, token, generation, attempt + 1), delay);
+    };
+  }
+
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    disconnect();
+    const generation = sequence;
+    const { email, password, order } = Object.fromEntries(new FormData(form));
+    connection.textContent = "Входим…";
+    status.textContent = "";
+    try {
+      const res = await fetch("/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) throw new Error(res.status === 429 ? "Слишком много попыток" : "Вход не выполнен");
+      const { access_token } = await res.json();
+      if (sequence === generation) {
+        form.elements.password.value = "";
+        connect(order, access_token, generation);
+      }
+    } catch (error) {
+      if (sequence === generation) connection.textContent = error.message;
+    }
+  };
+
+  document.querySelector("#stop").onclick = () => {
+    disconnect();
+    connection.textContent = "Соединение выключено";
+  };
+</script>
+</html>

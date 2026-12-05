@@ -1,0 +1,138 @@
+// Контракт микросервиса доставки «Сириус.Еды» (ЛР № 6).
+//
+// Это единственный источник правды для обеих сторон: монолит (клиент) и
+// микросервис (сервер) генерируют из него код, поэтому не могут разойтись
+// в названиях методов, полях и типах.
+//
+// Генерация кода (результат — пакет delivery_contract/):
+//     python -m scripts.gen_proto
+//
+// Правила эволюции: номера полей (= 1, = 2, ...) никогда не меняются и не
+// переиспользуются — по ним, а не по именам, данные кодируются «на проводе».
+// Новое поле можно добавить с новым номером: старые клиенты его просто не увидят.
+syntax = "proto3";
+
+package sirius.delivery.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Микросервис доставки: вынесен из монолита по паттерну Strangler Fig.
+service DeliveryService {
+  // Unary: один запрос — один ответ.
+  // Назначить курьера на оплаченный заказ.
+  rpc AssignCourier(AssignCourierRequest) returns (AssignCourierResponse);
+  // Курьер забрал заказ и выехал: in_progress -> on_the_way.
+  rpc StartRoute(StartRouteRequest) returns (Delivery);
+  // Курьер передал заказ: доставка completed, заказ delivered.
+  rpc CompleteDelivery(CompleteDeliveryRequest) returns (CompleteDeliveryResponse);
+  // Доставка по своему id или по id заказа.
+  rpc GetDelivery(GetDeliveryRequest) returns (GetDeliveryResponse);
+  // Все доставки курьера, новые первыми.
+  rpc ListCourierDeliveries(ListCourierDeliveriesRequest) returns (ListCourierDeliveriesResponse);
+
+  // Server streaming: один запрос — поток ответов.
+  // Отслеживание: сразу текущий статус, затем каждое изменение, пока
+  // доставка не завершится.
+  rpc TrackDelivery(TrackDeliveryRequest) returns (stream DeliveryStatus);
+
+  // Bidirectional streaming: два независимых потока в одном соединении.
+  // Чат покупателя и курьера по конкретной доставке.
+  rpc ChatWithCourier(stream ChatMessage) returns (stream ChatMessage);
+}
+
+// Статус доставки. В proto3 у enum обязано быть значение 0 — оно же
+// значение «по умолчанию», поэтому 0 — «не задано», а не настоящий статус.
+enum DeliveryState {
+  DELIVERY_STATE_UNSPECIFIED = 0;
+  DELIVERY_STATE_PENDING = 1;
+  DELIVERY_STATE_IN_PROGRESS = 2;
+  DELIVERY_STATE_ON_THE_WAY = 3;
+  DELIVERY_STATE_COMPLETED = 4;
+  DELIVERY_STATE_CANCELLED = 5;
+}
+
+message Delivery {
+  int32 id = 1;
+  int32 order_id = 2;
+  // 0 — курьер не назначен (в proto3 у чисел нет null, 0 — значение по умолчанию).
+  int32 courier_id = 3;
+  // Владелец заказа: по нему монолит решает, можно ли студенту видеть доставку.
+  int32 customer_id = 4;
+  DeliveryState state = 5;
+}
+
+message AssignCourierRequest {
+  int32 order_id = 1;
+  int32 courier_id = 2;
+}
+
+message AssignCourierResponse {
+  int32 delivery_id = 1;
+  DeliveryState state = 2;
+}
+
+message StartRouteRequest {
+  int32 delivery_id = 1;
+}
+
+message CompleteDeliveryRequest {
+  int32 delivery_id = 1;
+}
+
+message CompleteDeliveryResponse {
+  DeliveryState state = 1;
+}
+
+message GetDeliveryRequest {
+  // oneof — задано ровно одно из полей: ищем либо по id доставки, либо по id заказа.
+  oneof key {
+    int32 delivery_id = 1;
+    int32 order_id = 2;
+  }
+}
+
+message GetDeliveryResponse {
+  Delivery delivery = 1;
+}
+
+message ListCourierDeliveriesRequest {
+  int32 courier_id = 1;
+}
+
+message ListCourierDeliveriesResponse {
+  repeated Delivery deliveries = 1;
+}
+
+message TrackDeliveryRequest {
+  int32 delivery_id = 1;
+  // Демонстрационный режим: сервис сам «ведёт» курьера
+  // in_progress -> on_the_way -> completed с паузой между шагами.
+  bool simulate = 2;
+}
+
+message DeliveryStatus {
+  int32 delivery_id = 1;
+  DeliveryState state = 2;
+  // Текст для человека: «Курьер в пути» и т. п.
+  string description = 3;
+  google.protobuf.Timestamp changed_at = 4;
+}
+
+enum ChatRole {
+  CHAT_ROLE_UNSPECIFIED = 0;
+  CHAT_ROLE_CUSTOMER = 1;
+  CHAT_ROLE_COURIER = 2;
+  // Служебные сообщения самого сервиса: «курьер подключился» и т. п.
+  CHAT_ROLE_SYSTEM = 3;
+}
+
+message ChatMessage {
+  // Клиент заполняет delivery_id и sender_id в первом сообщении потока —
+  // по ним сервис проверяет, что это курьер или владелец заказа.
+  int32 delivery_id = 1;
+  int32 sender_id = 2;
+  string text = 3;
+  // Заполняет сервер.
+  ChatRole sender_role = 4;
+  google.protobuf.Timestamp sent_at = 5;
+}

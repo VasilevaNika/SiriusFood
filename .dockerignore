@@ -1,0 +1,16 @@
+**
+!requirements.txt
+!app/
+!app/**
+!delivery_contract/
+!delivery_contract/**
+!delivery_service/
+!delivery_service/**
+!alembic.ini
+!alembic/
+!alembic/**
+!scripts/
+!scripts/**
+**/__pycache__
+**/*.pyc
+**/.env*

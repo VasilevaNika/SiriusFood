@@ -1,0 +1,27 @@
+name: LR10 integration and contract
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      demonstrate_failure:
+        description: Deliberately fail this demonstration run
+        type: boolean
+        default: false
+
+jobs:
+  lr10:
+    runs-on: ubuntu-latest
+    env:
+      RUN_POSTGRES_INTEGRATION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest tests/integration tests/contract -v
+      - if: github.event_name == 'workflow_dispatch' && inputs.demonstrate_failure
+        run: python -c "raise AssertionError('Intentional red CI demonstration')"

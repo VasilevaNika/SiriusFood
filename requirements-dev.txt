@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest==9.1.1
+testcontainers==4.10.0
+pact-python==3.0.1
+httpx==0.27.2
+# [lua] — для блокировок Redis (redis.lock) в тестах кеша
+fakeredis[lua]==2.26.2
+# Компилятор .proto -> Python (scripts/gen_proto.py); в рантайме не нужен
+grpcio-tools==1.68.1
